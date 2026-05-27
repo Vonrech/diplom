@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: ars_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: compression_db
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: laravelpass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - ars_network
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: ars_phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      MYSQL_ROOT_PASSWORD: rootpass
+    ports:
+      - "8080:80"
+    networks:
+      - ars_network
+    depends_on:
+      - db
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: ars_backend
+    restart: unless-stopped
+    volumes:
+      - backend_data:/var/www/html
+      - ./python-scripts:/var/www/python-scripts:ro
+      - ./backend/custom:/var/www/custom:ro
+    ports:
+      - "8000:8000"
+    networks:
+      - ars_network
+    depends_on:
+      - db
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: compression_db
+      DB_USERNAME: laravel
+      DB_PASSWORD: laravelpass
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ars_frontend
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    networks:
+      - ars_network
+    command: sh -c "npm install && npm run dev -- --host"
+
+  nginx:
+    image: nginx:alpine
+    container_name: ars_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - backend_data:/var/www/html:ro
+    networks:
+      - ars_network
+    depends_on:
+      - backend
+      - frontend
+
+volumes:
+  mysql_data:
+  backend_data:
+
+networks:
+  ars_network:
+    driver: bridge
